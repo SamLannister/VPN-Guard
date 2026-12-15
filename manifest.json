@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "VPN Guard",
+  "version": "1.0.0",
+  "description": "Blocks all browsing until your public IP shows you're on a VPN.",
+  "permissions": ["declarativeNetRequest", "tabs", "webNavigation", "storage", "alarms"],
+  "host_permissions": ["https://ipinfo.io/*"],
+  "background": { "service_worker": "background.js" },
+  "options_page": "options.html",
+  "action": { "default_title": "VPN Guard" },
+  "incognito": "spanning"
+}

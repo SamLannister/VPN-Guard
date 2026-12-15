@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>VPN not enabled</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="status-bad">
+  <main>
+    <h1 id="title">VPN is not enabled</h1>
+    <p id="message">All connections are blocked until you connect to your VPN.</p>
+
+    <div class="card">
+      <div class="row"><span>Public IP</span><code id="ip">…</code></div>
+      <div class="row"><span>Network</span><span id="org">…</span></div>
+      <div class="row"><span>Last check</span><span id="checked">…</span></div>
+    </div>
+
+    <p id="target-line" class="muted" hidden>You'll be taken back to <code id="target"></code> once you're connected.</p>
+
+    <div class="actions">
+      <button id="check" class="primary">Check now</button>
+      <button id="settings">Settings</button>
+    </div>
+    <p class="muted">Rechecks automatically every 15 seconds while this tab is open.</p>
+  </main>
+  <script src="blocked.js"></script>
+</body>
+</html>

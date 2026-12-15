@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>VPN Guard settings</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>VPN Guard settings</h1>
+
+    <h2>Current connection</h2>
+    <div class="card">
+      <div class="row"><span>Public IP</span><code id="ip">…</code></div>
+      <div class="row"><span>Network</span><span id="org">…</span></div>
+      <div class="row"><span>Status</span><span id="status">…</span></div>
+      <div class="actions">
+        <button id="mark-normal">This is my normal connection (block it)</button>
+        <button id="mark-vpn">This is my VPN (allow it)</button>
+        <button id="refresh">Check again</button>
+      </div>
+    </div>
+
+    <h2>Not VPN: always block</h2>
+    <p class="muted">One per line. An exact IP, or part of the network name (for example your ISP, like <code>Comcast</code>). Matching the network name is safer than the IP, because home IPs change.</p>
+    <textarea id="notVpn" spellcheck="false"></textarea>
+
+    <h2>VPN: only allow these (optional)</h2>
+    <p class="muted">Leave empty to allow anything that isn't in the list above. If you fill this in, only matching networks are allowed. VPN servers often show their hosting company's name rather than the VPN brand, so check it with the VPN on first.</p>
+    <textarea id="vpn" spellcheck="false"></textarea>
+
+    <div class="actions">
+      <button id="save" class="primary">Save</button><span id="saved" class="saved" hidden>Saved</span>
+    </div>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>
