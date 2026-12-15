@@ -12,11 +12,12 @@ any IP, works.
 1. **Find your public IPs.** IPv4 from [ipify](https://www.ipify.org), falling back to
    ipinfo.io and ipwho.is. IPv6 too, if your connection has it.
 2. **Classify each IP** with [proxycheck.io](https://proxycheck.io): is it a VPN, a proxy,
-   a data centre, or an ordinary home/business connection? Each IP is looked up once and
-   remembered for 12 hours, so it's only asked again when your IP changes.
+   a data centre, or an ordinary home/business connection? If proxycheck.io refuses (daily
+   limit or outage), [ipquery.io](https://ipquery.io) is asked instead. Each IP is looked up
+   once and remembered for 7 days, so lookups only happen for IPs it hasn't seen recently.
 3. **Decide.** Browsing is allowed only if *every* IP is a VPN, proxy or data-centre (hosting)
    address, and none is on your home-network list. Anything else blocks, including any error:
-   no internet, a lookup service down, or the daily limit used up.
+   no internet, or both detection services unavailable.
 
 Checks run every 30 seconds, every 15 seconds while the notice tab is open, and right away
 with **Check now**. On browser startup everything is blocked until the first check passes.
@@ -29,19 +30,23 @@ goes out over your home connection.
 
 1. Go to `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and pick this folder.
-3. Optional backup: with the VPN **off**, open **Settings** and click
+3. Recommended: get a free API key from [proxycheck.io](https://proxycheck.io) and paste it
+   into **Settings**. Without one, the 100 free daily lookups are shared with everyone else
+   on the same VPN server.
+4. Optional backup: with the VPN **off**, open **Settings** and click
    **"Add this network as home"**. That saves your provider's network number (like `AS5089`),
    which is always blocked, even if a lookup ever gets it wrong. The number doesn't change if
    the provider renames itself.
-4. Optional: on the extension's **Details** page, turn on **Allow in Incognito**.
+5. Optional: on the extension's **Details** page, turn on **Allow in Incognito**.
 
 ## Limits
 
-- proxycheck.io allows 100 lookups a day without an API key, or 1,000 with a free one
-  (add it in Settings). With caching, normal use needs far fewer.
+- proxycheck.io allows 100 lookups a day without an API key (counted per IP, so shared on a
+  VPN server), or 1,000 with a free one. With 7-day caching and the ipquery.io backup, normal
+  use needs far fewer.
 - Any data-centre IP counts as "VPN", not just your VPN provider's. Being on a cloud server's
   network without a VPN is very unlikely for a home browser, but it would be allowed.
-- Detection is only as good as proxycheck.io's data. If it ever classifies your VPN server as
+- Detection is only as good as proxycheck.io's and ipquery.io's data. If it ever classifies your VPN server as
   a home connection, that server will be blocked.
 - Chrome's own pages (`chrome://`, the new tab page) can't be blocked.
 - Turning the extension off removes the block. This is a browser guard, not a replacement

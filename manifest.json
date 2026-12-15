@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VPN Guard",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Blocks all browsing unless your public IP is a VPN or data-centre address.",
   "permissions": ["declarativeNetRequest", "tabs", "webNavigation", "storage", "alarms"],
   "host_permissions": [
@@ -9,7 +9,8 @@
     "https://api6.ipify.org/*",
     "https://ipinfo.io/*",
     "https://ipwho.is/*",
-    "https://proxycheck.io/*"
+    "https://proxycheck.io/*",
+    "https://api.ipquery.io/*"
   ],
   "background": { "service_worker": "background.js" },
   "options_page": "options.html",

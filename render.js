@@ -27,6 +27,7 @@ function renderResults(container, state) {
       ['VPN', r.operator || (r.proxy ? 'yes' : '—')],
       ['Result', VERDICT_LABELS[r.verdict] || r.verdict]
     ];
+    if (r.source) rows.push(['Checked by', r.source]);
     if (r.error) rows.push(['Error', r.error]);
     for (const [label, value] of rows) {
       const row = document.createElement('div');

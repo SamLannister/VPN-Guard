@@ -21,8 +21,11 @@
     <p class="muted">Network numbers that are always blocked, one per line, like <code>AS5089</code>. These stay the same if your provider renames itself. With the VPN off, click "Add this network as home" above.</p>
     <textarea id="homeAsns" spellcheck="false"></textarea>
 
-    <h2>proxycheck.io API key (optional)</h2>
-    <p class="muted">Without a key you get 100 lookups a day. Each IP is looked up once and remembered for 12 hours, so that's normally plenty. A free key from proxycheck.io raises it to 1,000.</p>
+    <h2>proxycheck.io API key (recommended)</h2>
+    <div id="key-warning" class="card" style="border-color:var(--bad)" hidden>
+      <strong>No API key set.</strong> Without one, proxycheck.io allows 100 lookups a day, shared with everyone else using the same VPN server. If they use it up, VPN Guard falls back to ipquery.io, and if that fails too, you're blocked. A free key from <a href="https://proxycheck.io" target="_blank" rel="noopener">proxycheck.io</a> gives you your own 1,000 a day.
+    </div>
+    <p class="muted">Each IP is looked up once and remembered for 7 days, so normal use needs only a few lookups a day.</p>
     <input id="apiKey" type="text" spellcheck="false" autocomplete="off" style="width:100%;padding:8px;border-radius:8px;border:1px solid #8886;font:13px ui-monospace,monospace">
 
     <div class="actions">

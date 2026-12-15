@@ -22,7 +22,13 @@ async function load() {
   const { homeAsns = [], apiKey = '' } = await chrome.storage.local.get(['homeAsns', 'apiKey']);
   $('homeAsns').value = homeAsns.join('\n');
   $('apiKey').value = apiKey;
+  updateKeyWarning();
 }
+
+function updateKeyWarning() {
+  $('key-warning').hidden = Boolean($('apiKey').value.trim());
+}
+$('apiKey').addEventListener('input', updateKeyWarning);
 
 async function save() {
   const homeAsns = [...new Set(toLines($('homeAsns').value).map(normalizeAsn).filter(Boolean))];

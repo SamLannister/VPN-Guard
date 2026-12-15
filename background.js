@@ -2,8 +2,8 @@
 //
 // How a check works:
 //   1. Find your public IPv4 (and IPv6, if you have one) using small "what's my IP" services.
-//   2. Ask proxycheck.io what kind of network each IP is on. Answers are cached per IP,
-//      so it's only asked again when your IP changes.
+//   2. Ask proxycheck.io (or ipquery.io as a backup) what kind of network each IP is on.
+//      Answers are cached per IP for 7 days, so they're only asked again for a new IP.
 //   3. Allow only if every IP is a VPN, proxy or data-centre (hosting) address, and none
 //      is on one of your saved home networks. Anything else, including any error, blocks.
 
@@ -14,10 +14,11 @@ const IPV4_SOURCES = [
 ];
 const IPV6_SOURCE = 'https://api6.ipify.org?format=json';
 const CLASSIFY_URL = 'https://proxycheck.io/v2/';
-const LOOKUP_HOSTS = ['api.ipify.org', 'api6.ipify.org', 'ipinfo.io', 'ipwho.is', 'proxycheck.io'];
+const BACKUP_CLASSIFY_URL = 'https://api.ipquery.io/';
+const LOOKUP_HOSTS = ['api.ipify.org', 'api6.ipify.org', 'ipinfo.io', 'ipwho.is', 'proxycheck.io', 'api.ipquery.io'];
 
-const VPN_TYPES = ['vpn', 'hosting'];
-const CACHE_HOURS = 12;
+const VPN_TYPES = ['vpn', 'hosting', 'data centre'];
+const CACHE_DAYS = 7; // whether an IP is a data centre or home broadband almost never changes
 const CACHE_MAX = 100;
 const CHECK_EVERY_MINUTES = 0.5; // Chrome's minimum alarm period
 const BLOCKED_PAGE = chrome.runtime.getURL('blocked.html');
@@ -82,11 +83,7 @@ async function getPublicIps() {
 
 // ---------- step 2: what kind of network is each IP on ----------
 
-async function classify(ip, apiKey) {
-  const { cache = {} } = await chrome.storage.local.get('cache');
-  const hit = cache[ip];
-  if (hit && Date.now() - hit.at < CACHE_HOURS * 3600e3) return hit;
-
+async function classifyWithProxycheck(ip, apiKey) {
   const params = new URLSearchParams({ vpn: '1', asn: '1' });
   if (apiKey) params.set('key', apiKey);
   const j = await fetchJson(CLASSIFY_URL + encodeURIComponent(ip) + '?' + params);
@@ -96,17 +93,49 @@ async function classify(ip, apiKey) {
   if (!r || (j.status !== 'ok' && j.status !== 'warning')) {
     throw new Error('proxycheck.io: ' + (j && j.message ? j.message : 'no answer (status ' + (j && j.status) + ')'));
   }
-
-  const info = {
-    ip,
+  return {
     asn: normalizeAsn(r.asn),
     provider: r.provider || r.organisation || '',
     type: r.type || '',
     proxy: r.proxy === 'yes',
     operator: (r.operator && r.operator.name) || '',
-    at: Date.now()
+    source: 'proxycheck.io'
   };
+}
 
+async function classifyWithIpquery(ip) {
+  const j = await fetchJson(BACKUP_CLASSIFY_URL + encodeURIComponent(ip) + '?format=json');
+  const risk = j && j.risk;
+  if (!risk || typeof risk.is_datacenter !== 'boolean') throw new Error('ipquery.io: no answer');
+  const isp = j.isp || {};
+  return {
+    asn: normalizeAsn(isp.asn),
+    provider: isp.org || isp.isp || '',
+    type: risk.is_vpn ? 'VPN' : risk.is_datacenter ? 'Data centre' : risk.is_mobile ? 'Mobile' : 'Not a data centre',
+    proxy: Boolean(risk.is_vpn || risk.is_proxy || risk.is_tor),
+    operator: '',
+    source: 'ipquery.io'
+  };
+}
+
+async function classify(ip, apiKey) {
+  const { cache = {} } = await chrome.storage.local.get('cache');
+  const hit = cache[ip];
+  if (hit && Date.now() - hit.at < CACHE_DAYS * 86400e3) return hit;
+
+  // proxycheck.io first; if it refuses (daily limit, outage), ask ipquery.io instead.
+  let result;
+  try {
+    result = await classifyWithProxycheck(ip, apiKey);
+  } catch (primaryErr) {
+    try {
+      result = await classifyWithIpquery(ip);
+    } catch (backupErr) {
+      throw new Error(primaryErr.message + '; ' + backupErr.message);
+    }
+  }
+
+  const info = { ip, ...result, at: Date.now() };
   cache[ip] = info;
   const keys = Object.keys(cache);
   if (keys.length > CACHE_MAX) {
