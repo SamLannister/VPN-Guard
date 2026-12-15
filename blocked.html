@@ -10,11 +10,8 @@
     <h1 id="title">VPN is not enabled</h1>
     <p id="message">All connections are blocked until you connect to your VPN.</p>
 
-    <div class="card">
-      <div class="row"><span>Public IP</span><code id="ip">…</code></div>
-      <div class="row"><span>Network</span><span id="org">…</span></div>
-      <div class="row"><span>Last check</span><span id="checked">…</span></div>
-    </div>
+    <div id="results"></div>
+    <p class="muted">Last check: <span id="checked">…</span></p>
 
     <p id="target-line" class="muted" hidden>You'll be taken back to <code id="target"></code> once you're connected.</p>
 
@@ -24,6 +21,7 @@
     </div>
     <p class="muted">Rechecks automatically every 15 seconds while this tab is open.</p>
   </main>
+  <script src="render.js"></script>
   <script src="blocked.js"></script>
 </body>
 </html>

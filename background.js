@@ -1,10 +1,27 @@
-// VPN Guard: checks your public IP and blocks all web traffic when you're not on the VPN.
+// VPN Guard: blocks all web traffic unless every public IP you have looks like a VPN.
+//
+// How a check works:
+//   1. Find your public IPv4 (and IPv6, if you have one) using small "what's my IP" services.
+//   2. Ask proxycheck.io what kind of network each IP is on. Answers are cached per IP,
+//      so it's only asked again when your IP changes.
+//   3. Allow only if every IP is a VPN, proxy or data-centre (hosting) address, and none
+//      is on one of your saved home networks. Anything else, including any error, blocks.
 
-const LOOKUP_URL = 'https://ipinfo.io/json';
-const LOOKUP_HOST = 'ipinfo.io';
+const IPV4_SOURCES = [
+  'https://api.ipify.org?format=json',
+  'https://ipinfo.io/json',
+  'https://ipwho.is/'
+];
+const IPV6_SOURCE = 'https://api6.ipify.org?format=json';
+const CLASSIFY_URL = 'https://proxycheck.io/v2/';
+const LOOKUP_HOSTS = ['api.ipify.org', 'api6.ipify.org', 'ipinfo.io', 'ipwho.is', 'proxycheck.io'];
+
+const VPN_TYPES = ['vpn', 'hosting'];
+const CACHE_HOURS = 12;
+const CACHE_MAX = 100;
 const CHECK_EVERY_MINUTES = 0.5; // Chrome's minimum alarm period
 const BLOCKED_PAGE = chrome.runtime.getURL('blocked.html');
-const RULE_ALLOW_LOOKUP = 1;
+const RULE_ALLOW_LOOKUPS = 1;
 const RULE_BLOCK_ALL = 2;
 
 const ALL_RESOURCE_TYPES = [
@@ -12,47 +29,108 @@ const ALL_RESOURCE_TYPES = [
   'xmlhttprequest', 'ping', 'csp_report', 'media', 'websocket', 'other'
 ];
 
-// ---------- settings & evaluation ----------
+// ---------- helpers ----------
 
-async function getSettings() {
-  const { notVpn = [], vpn = [] } = await chrome.storage.local.get(['notVpn', 'vpn']);
-  return { notVpn, vpn };
-}
-
-// An entry matches if it equals the IP exactly or appears in the network owner's name.
-function matches(entry, info) {
-  const e = entry.trim().toLowerCase();
-  if (!e) return false;
-  return info.ip === e || info.org.toLowerCase().includes(e);
-}
-
-function evaluate(info, settings) {
-  if (!settings.notVpn.length && !settings.vpn.length) return { ok: false, reason: 'notConfigured' };
-  if (settings.notVpn.some(e => matches(e, info))) return { ok: false, reason: 'notVpn' };
-  if (settings.vpn.length && !settings.vpn.some(e => matches(e, info))) return { ok: false, reason: 'unknownNetwork' };
-  return { ok: true, reason: 'ok' };
-}
-
-async function lookup() {
+async function fetchJson(url, timeoutMs = 8000) {
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 8000);
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const res = await fetch(LOOKUP_URL, { cache: 'no-store', signal: ctrl.signal });
-    if (!res.ok) throw new Error('IP lookup returned HTTP ' + res.status);
-    const j = await res.json();
-    return { ip: j.ip || '', org: j.org || '', city: j.city || '', country: j.country || '' };
+    const res = await fetch(url, { cache: 'no-store', signal: ctrl.signal });
+    if (!res.ok) throw new Error(`${new URL(url).host} returned HTTP ${res.status}`);
+    return await res.json();
   } finally {
     clearTimeout(timer);
   }
 }
 
+// "as5089", "5089", "AS5089 Virgin Media" -> "AS5089"
+function normalizeAsn(value) {
+  const m = String(value || '').match(/(?:AS)?\s*(\d+)/i);
+  return m ? 'AS' + m[1] : '';
+}
+
+async function getSettings() {
+  const { homeAsns = [], apiKey = '' } = await chrome.storage.local.get(['homeAsns', 'apiKey']);
+  return { homeAsns: homeAsns.map(normalizeAsn).filter(Boolean), apiKey: apiKey.trim() };
+}
+
+// ---------- step 1: public IPs ----------
+
+async function getPublicIps() {
+  let v4 = null;
+  let lastError = null;
+  for (const url of IPV4_SOURCES) {
+    try {
+      const j = await fetchJson(url);
+      if (j && j.ip) { v4 = String(j.ip); break; }
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  // No IPv6 on this connection is normal, so a failure here just means "no IPv6".
+  let v6 = null;
+  try {
+    const j = await fetchJson(IPV6_SOURCE, 5000);
+    if (j && j.ip && j.ip.includes(':')) v6 = String(j.ip);
+  } catch (_) { /* no IPv6 */ }
+
+  const ips = [...new Set([v4, v6].filter(Boolean))];
+  if (!ips.length) throw new Error(lastError ? lastError.message : 'No IP service answered');
+  return ips;
+}
+
+// ---------- step 2: what kind of network is each IP on ----------
+
+async function classify(ip, apiKey) {
+  const { cache = {} } = await chrome.storage.local.get('cache');
+  const hit = cache[ip];
+  if (hit && Date.now() - hit.at < CACHE_HOURS * 3600e3) return hit;
+
+  const params = new URLSearchParams({ vpn: '1', asn: '1' });
+  if (apiKey) params.set('key', apiKey);
+  const j = await fetchJson(CLASSIFY_URL + encodeURIComponent(ip) + '?' + params);
+
+  // The answer is keyed by the IP; take the first object-valued entry to be safe with IPv6 formatting.
+  const r = Object.values(j || {}).find(v => v && typeof v === 'object' && ('proxy' in v || 'type' in v));
+  if (!r || (j.status !== 'ok' && j.status !== 'warning')) {
+    throw new Error('proxycheck.io: ' + (j && j.message ? j.message : 'no answer (status ' + (j && j.status) + ')'));
+  }
+
+  const info = {
+    ip,
+    asn: normalizeAsn(r.asn),
+    provider: r.provider || r.organisation || '',
+    type: r.type || '',
+    proxy: r.proxy === 'yes',
+    operator: (r.operator && r.operator.name) || '',
+    at: Date.now()
+  };
+
+  cache[ip] = info;
+  const keys = Object.keys(cache);
+  if (keys.length > CACHE_MAX) {
+    keys.sort((a, b) => cache[a].at - cache[b].at).slice(0, keys.length - CACHE_MAX).forEach(k => delete cache[k]);
+  }
+  await chrome.storage.local.set({ cache });
+  return info;
+}
+
+// ---------- step 3: verdict ----------
+
+function judge(info, homeAsns) {
+  if (info.asn && homeAsns.includes(info.asn)) return 'home';
+  if (info.proxy || VPN_TYPES.includes(info.type.toLowerCase())) return 'vpn';
+  return 'notVpn';
+}
+
 // ---------- blocking ----------
 
 async function setBlockRules(blocked) {
-  const removeRuleIds = [RULE_ALLOW_LOOKUP, RULE_BLOCK_ALL];
+  const removeRuleIds = [RULE_ALLOW_LOOKUPS, RULE_BLOCK_ALL];
   const addRules = blocked ? [
-    { id: RULE_ALLOW_LOOKUP, priority: 2, action: { type: 'allow' },
-      condition: { requestDomains: [LOOKUP_HOST], resourceTypes: ['xmlhttprequest', 'other'] } },
+    { id: RULE_ALLOW_LOOKUPS, priority: 2, action: { type: 'allow' },
+      condition: { requestDomains: LOOKUP_HOSTS, resourceTypes: ['xmlhttprequest', 'other'] } },
     { id: RULE_BLOCK_ALL, priority: 1, action: { type: 'block' },
       condition: { resourceTypes: ALL_RESOURCE_TYPES } }
   ] : [];
@@ -96,20 +174,33 @@ function check() {
 
 async function runCheck() {
   const { state: prev } = await chrome.storage.session.get('state');
+  const settings = await getSettings();
   let state;
+
   try {
-    const info = await lookup();
-    const verdict = evaluate(info, await getSettings());
-    state = { ...verdict, ...info, checkedAt: Date.now() };
+    const ips = await getPublicIps();
+    const results = [];
+    for (const ip of ips) {
+      try {
+        const info = await classify(ip, settings.apiKey);
+        results.push({ ...info, verdict: judge(info, settings.homeAsns) });
+      } catch (err) {
+        results.push({ ip, verdict: 'classifyFailed', error: String(err.message || err) });
+      }
+    }
+    // Worst result wins.
+    const order = ['classifyFailed', 'home', 'notVpn', 'vpn'];
+    const reason = order.find(v => results.some(r => r.verdict === v));
+    state = { ok: reason === 'vpn', reason, results, checkedAt: Date.now() };
   } catch (err) {
-    state = { ok: false, reason: 'lookupFailed', error: String(err && err.message || err), checkedAt: Date.now() };
+    state = { ok: false, reason: 'lookupFailed', error: String(err.message || err), results: [], checkedAt: Date.now() };
   }
 
   await setBlockRules(!state.ok);
   await chrome.storage.session.set({ state });
 
   if (!state.ok && (!prev || prev.ok)) {
-    // Just went off-VPN (or browser just started): sweep tabs and show the notice.
+    // Just went off-VPN (or the browser just started): sweep tabs and show the notice.
     await redirectWebTabs();
     await ensureBlockedTab();
   }
@@ -123,6 +214,7 @@ async function runCheck() {
 async function boot() {
   // Fail closed: block until the first check says otherwise.
   await setBlockRules(true);
+  await chrome.storage.local.remove(['notVpn', 'vpn']); // settings from version 1
   chrome.alarms.create('vpn-check', { periodInMinutes: CHECK_EVERY_MINUTES });
   await check();
 }
@@ -141,7 +233,7 @@ chrome.webNavigation.onBeforeNavigate.addListener(async (details) => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && (changes.notVpn || changes.vpn)) check();
+  if (area === 'local' && (changes.homeAsns || changes.apiKey)) check();
 });
 
 chrome.action.onClicked.addListener(async () => {

@@ -1,41 +1,48 @@
 # VPN Guard
 
-A Chrome extension that blocks all browsing until your public IP shows you're on your VPN.
+A Chrome extension that blocks all browsing unless your public IP is a VPN or data-centre address.
 
 When you're off the VPN, every web request is blocked and open tabs are sent to a local
 "VPN is not enabled" page with a **Check now** button. Once the VPN is up, you're taken back
-to the page you were trying to open.
+to the page you were trying to open. There's nothing to configure for your VPN: any server,
+any IP, works.
 
-## How it works
+## How a check works
 
-- Looks up your public IP and network name at [ipinfo.io](https://ipinfo.io) every 30 seconds
-  (every 15 seconds while the notice tab is open, or right away with **Check now**).
-- If the network matches your "not VPN" list (or isn't on your optional "VPN" list),
-  it blocks all requests with `declarativeNetRequest` and redirects web tabs to the notice page.
-- If the lookup fails (no internet, kill switch active), it stays blocked.
-- On browser startup everything is blocked until the first check passes.
-- The toolbar icon shows a red **OFF** badge while blocked.
+1. **Find your public IPs.** IPv4 from [ipify](https://www.ipify.org), falling back to
+   ipinfo.io and ipwho.is. IPv6 too, if your connection has it.
+2. **Classify each IP** with [proxycheck.io](https://proxycheck.io): is it a VPN, a proxy,
+   a data centre, or an ordinary home/business connection? Each IP is looked up once and
+   remembered for 12 hours, so it's only asked again when your IP changes.
+3. **Decide.** Browsing is allowed only if *every* IP is a VPN, proxy or data-centre (hosting)
+   address, and none is on your home-network list. Anything else blocks, including any error:
+   no internet, a lookup service down, or the daily limit used up.
+
+Checks run every 30 seconds, every 15 seconds while the notice tab is open, and right away
+with **Check now**. On browser startup everything is blocked until the first check passes.
+The toolbar icon shows a red **OFF** badge while blocked.
+
+Checking IPv4 and IPv6 separately catches a VPN that only tunnels IPv4 while IPv6 traffic
+goes out over your home connection.
 
 ## Install
 
 1. Go to `chrome://extensions` and turn on **Developer mode**.
 2. Click **Load unpacked** and pick this folder.
-3. Everything is blocked until it's set up. Open **Settings** from the notice tab.
-4. With the VPN **off**, click **"This is my normal connection (block it)"**. That saves your
-   internet provider's name to the block list.
-5. Connect the VPN and click **Check now**.
-6. Optional: on the extension's **Details** page, turn on **Allow in Incognito**.
-
-## Settings
-
-- **Not VPN: always block**: one entry per line, either an exact IP or part of the network name
-  (for example `Comcast`). Network names are more reliable than IPs, because home IPs change.
-- **VPN: only allow these** (optional): if filled in, only matching networks are allowed.
-  VPN servers often show their hosting company's name rather than the VPN brand, so check
-  what it says with the VPN on first.
+3. Optional backup: with the VPN **off**, open **Settings** and click
+   **"Add this network as home"**. That saves your provider's network number (like `AS5089`),
+   which is always blocked, even if a lookup ever gets it wrong. The number doesn't change if
+   the provider renames itself.
+4. Optional: on the extension's **Details** page, turn on **Allow in Incognito**.
 
 ## Limits
 
+- proxycheck.io allows 100 lookups a day without an API key, or 1,000 with a free one
+  (add it in Settings). With caching, normal use needs far fewer.
+- Any data-centre IP counts as "VPN", not just your VPN provider's. Being on a cloud server's
+  network without a VPN is very unlikely for a home browser, but it would be allowed.
+- Detection is only as good as proxycheck.io's data. If it ever classifies your VPN server as
+  a home connection, that server will be blocked.
 - Chrome's own pages (`chrome://`, the new tab page) can't be blocked.
 - Turning the extension off removes the block. This is a browser guard, not a replacement
   for your VPN's kill switch.

@@ -2,43 +2,42 @@ const $ = id => document.getElementById(id);
 let current = null;
 
 const toLines = text => text.split('\n').map(s => s.trim()).filter(Boolean);
-// "AS7922 Comcast Cable Communications, LLC" -> "Comcast Cable Communications, LLC"
-const orgName = org => (org || '').replace(/^AS\d+\s+/i, '');
+const normalizeAsn = v => { const m = String(v || '').match(/(?:AS)?\s*(\d+)/i); return m ? 'AS' + m[1] : ''; };
 
 function render(state) {
   current = state;
-  if (!state) return;
-  $('ip').textContent = state.ip || '—';
-  $('org').textContent = state.org || state.error || '—';
-  $('status').textContent = state.ok ? 'Allowed (VPN)' : 'Blocked';
-  $('status').style.color = state.ok ? 'var(--good)' : 'var(--bad)';
-  const known = Boolean(state.ip);
-  $('mark-normal').disabled = !known;
-  $('mark-vpn').disabled = !known;
+  renderResults($('results'), state);
+  const asns = currentNonVpnAsns();
+  $('mark-home').disabled = !asns.length;
+  $('mark-home').title = asns.length ? '' : 'Only available when the current connection is not a VPN';
+}
+
+// Home networks can only be added from a connection that isn't a VPN, so a VPN can't be blocked by mistake.
+function currentNonVpnAsns() {
+  if (!current || !current.results) return [];
+  return current.results.filter(r => r.asn && (r.verdict === 'notVpn' || r.verdict === 'home')).map(r => r.asn);
 }
 
 async function load() {
-  const { notVpn = [], vpn = [] } = await chrome.storage.local.get(['notVpn', 'vpn']);
-  $('notVpn').value = notVpn.join('\n');
-  $('vpn').value = vpn.join('\n');
+  const { homeAsns = [], apiKey = '' } = await chrome.storage.local.get(['homeAsns', 'apiKey']);
+  $('homeAsns').value = homeAsns.join('\n');
+  $('apiKey').value = apiKey;
 }
 
 async function save() {
-  await chrome.storage.local.set({ notVpn: toLines($('notVpn').value), vpn: toLines($('vpn').value) });
+  const homeAsns = [...new Set(toLines($('homeAsns').value).map(normalizeAsn).filter(Boolean))];
+  $('homeAsns').value = homeAsns.join('\n');
+  await chrome.storage.local.set({ homeAsns, apiKey: $('apiKey').value.trim() });
   $('saved').hidden = false;
   setTimeout(() => { $('saved').hidden = true; }, 1500);
 }
 
-function addLine(id, value) {
-  if (!value) return;
-  const lines = toLines($(id).value);
-  if (!lines.includes(value)) lines.push(value);
-  $(id).value = lines.join('\n');
+$('mark-home').addEventListener('click', () => {
+  const lines = toLines($('homeAsns').value);
+  for (const asn of currentNonVpnAsns()) if (!lines.includes(asn)) lines.push(asn);
+  $('homeAsns').value = lines.join('\n');
   save();
-}
-
-$('mark-normal').addEventListener('click', () => addLine('notVpn', orgName(current && current.org) || (current && current.ip)));
-$('mark-vpn').addEventListener('click', () => addLine('vpn', orgName(current && current.org) || (current && current.ip)));
+});
 $('save').addEventListener('click', save);
 $('refresh').addEventListener('click', async () => render(await chrome.runtime.sendMessage({ type: 'check' })));
 

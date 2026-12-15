@@ -8,31 +8,28 @@
 <body>
   <main>
     <h1>VPN Guard settings</h1>
+    <p>Browsing is allowed only when your public IP is a VPN or data-centre address. There's nothing to set up for your VPN.</p>
 
     <h2>Current connection</h2>
-    <div class="card">
-      <div class="row"><span>Public IP</span><code id="ip">…</code></div>
-      <div class="row"><span>Network</span><span id="org">…</span></div>
-      <div class="row"><span>Status</span><span id="status">…</span></div>
-      <div class="actions">
-        <button id="mark-normal">This is my normal connection (block it)</button>
-        <button id="mark-vpn">This is my VPN (allow it)</button>
-        <button id="refresh">Check again</button>
-      </div>
+    <div id="results"></div>
+    <div class="actions">
+      <button id="refresh">Check again</button>
+      <button id="mark-home">Add this network as home</button>
     </div>
 
-    <h2>Not VPN: always block</h2>
-    <p class="muted">One per line. An exact IP, or part of the network name (for example your ISP, like <code>Comcast</code>). Matching the network name is safer than the IP, because home IPs change.</p>
-    <textarea id="notVpn" spellcheck="false"></textarea>
+    <h2>Home networks (optional backup)</h2>
+    <p class="muted">Network numbers that are always blocked, one per line, like <code>AS5089</code>. These stay the same if your provider renames itself. With the VPN off, click "Add this network as home" above.</p>
+    <textarea id="homeAsns" spellcheck="false"></textarea>
 
-    <h2>VPN: only allow these (optional)</h2>
-    <p class="muted">Leave empty to allow anything that isn't in the list above. If you fill this in, only matching networks are allowed. VPN servers often show their hosting company's name rather than the VPN brand, so check it with the VPN on first.</p>
-    <textarea id="vpn" spellcheck="false"></textarea>
+    <h2>proxycheck.io API key (optional)</h2>
+    <p class="muted">Without a key you get 100 lookups a day. Each IP is looked up once and remembered for 12 hours, so that's normally plenty. A free key from proxycheck.io raises it to 1,000.</p>
+    <input id="apiKey" type="text" spellcheck="false" autocomplete="off" style="width:100%;padding:8px;border-radius:8px;border:1px solid #8886;font:13px ui-monospace,monospace">
 
     <div class="actions">
       <button id="save" class="primary">Save</button><span id="saved" class="saved" hidden>Saved</span>
     </div>
   </main>
+  <script src="render.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

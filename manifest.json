@@ -1,10 +1,16 @@
 {
   "manifest_version": 3,
   "name": "VPN Guard",
-  "version": "1.0.0",
-  "description": "Blocks all browsing until your public IP shows you're on a VPN.",
+  "version": "2.0.0",
+  "description": "Blocks all browsing unless your public IP is a VPN or data-centre address.",
   "permissions": ["declarativeNetRequest", "tabs", "webNavigation", "storage", "alarms"],
-  "host_permissions": ["https://ipinfo.io/*"],
+  "host_permissions": [
+    "https://api.ipify.org/*",
+    "https://api6.ipify.org/*",
+    "https://ipinfo.io/*",
+    "https://ipwho.is/*",
+    "https://proxycheck.io/*"
+  ],
   "background": { "service_worker": "background.js" },
   "options_page": "options.html",
   "action": { "default_title": "VPN Guard" },
