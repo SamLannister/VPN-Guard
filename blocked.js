@@ -4,7 +4,7 @@ const target = new URLSearchParams(location.search).get('url');
 const MESSAGES = {
   notVpn: 'Your connection isn\'t a VPN. All connections are blocked until you connect to your VPN.',
   home: 'You\'re on your home network. All connections are blocked until you connect to your VPN.',
-  classifyFailed: 'Neither proxycheck.io nor ipquery.io could confirm whether your connection is a VPN, so connections stay blocked. If this keeps happening, add a free proxycheck.io API key in Settings.',
+  classifyFailed: 'Neither ipquery.io nor proxycheck.io could confirm whether your connection is a VPN, so connections stay blocked. It will keep retrying.',
   lookupFailed: 'Couldn\'t find your public IP (no internet, or your VPN kill switch is blocking traffic). Connections stay blocked until the VPN is up.'
 };
 

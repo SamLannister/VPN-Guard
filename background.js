@@ -2,7 +2,8 @@
 //
 // How a check works:
 //   1. Find your public IPv4 (and IPv6, if you have one) using small "what's my IP" services.
-//   2. Ask proxycheck.io (or ipquery.io as a backup) what kind of network each IP is on.
+//   2. Ask ipquery.io (or proxycheck.io as a backup) what kind of network each IP is on.
+//      Neither needs an API key.
 //      Answers are cached per IP for 7 days, so they're only asked again for a new IP.
 //   3. Allow only if every IP is a VPN, proxy or data-centre (hosting) address, and none
 //      is on one of your saved home networks. Anything else, including any error, blocks.
@@ -13,8 +14,8 @@ const IPV4_SOURCES = [
   'https://ipwho.is/'
 ];
 const IPV6_SOURCE = 'https://api6.ipify.org?format=json';
-const CLASSIFY_URL = 'https://proxycheck.io/v2/';
-const BACKUP_CLASSIFY_URL = 'https://api.ipquery.io/';
+const IPQUERY_URL = 'https://api.ipquery.io/';     // main: free, no key, no published daily limit
+const PROXYCHECK_URL = 'https://proxycheck.io/v2/'; // backup: free, no key, 100 a day per IP
 const LOOKUP_HOSTS = ['api.ipify.org', 'api6.ipify.org', 'ipinfo.io', 'ipwho.is', 'proxycheck.io', 'api.ipquery.io'];
 
 const VPN_TYPES = ['vpn', 'hosting', 'data centre'];
@@ -51,8 +52,8 @@ function normalizeAsn(value) {
 }
 
 async function getSettings() {
-  const { homeAsns = [], apiKey = '' } = await chrome.storage.local.get(['homeAsns', 'apiKey']);
-  return { homeAsns: homeAsns.map(normalizeAsn).filter(Boolean), apiKey: apiKey.trim() };
+  const { homeAsns = [] } = await chrome.storage.local.get('homeAsns');
+  return { homeAsns: homeAsns.map(normalizeAsn).filter(Boolean) };
 }
 
 // ---------- step 1: public IPs ----------
@@ -83,10 +84,8 @@ async function getPublicIps() {
 
 // ---------- step 2: what kind of network is each IP on ----------
 
-async function classifyWithProxycheck(ip, apiKey) {
-  const params = new URLSearchParams({ vpn: '1', asn: '1' });
-  if (apiKey) params.set('key', apiKey);
-  const j = await fetchJson(CLASSIFY_URL + encodeURIComponent(ip) + '?' + params);
+async function classifyWithProxycheck(ip) {
+  const j = await fetchJson(PROXYCHECK_URL + encodeURIComponent(ip) + '?vpn=1&asn=1');
 
   // The answer is keyed by the IP; take the first object-valued entry to be safe with IPv6 formatting.
   const r = Object.values(j || {}).find(v => v && typeof v === 'object' && ('proxy' in v || 'type' in v));
@@ -104,7 +103,7 @@ async function classifyWithProxycheck(ip, apiKey) {
 }
 
 async function classifyWithIpquery(ip) {
-  const j = await fetchJson(BACKUP_CLASSIFY_URL + encodeURIComponent(ip) + '?format=json');
+  const j = await fetchJson(IPQUERY_URL + encodeURIComponent(ip) + '?format=json');
   const risk = j && j.risk;
   if (!risk || typeof risk.is_datacenter !== 'boolean') throw new Error('ipquery.io: no answer');
   const isp = j.isp || {};
@@ -118,18 +117,18 @@ async function classifyWithIpquery(ip) {
   };
 }
 
-async function classify(ip, apiKey) {
+async function classify(ip) {
   const { cache = {} } = await chrome.storage.local.get('cache');
   const hit = cache[ip];
   if (hit && Date.now() - hit.at < CACHE_DAYS * 86400e3) return hit;
 
-  // proxycheck.io first; if it refuses (daily limit, outage), ask ipquery.io instead.
+  // ipquery.io first; proxycheck.io only if that fails, so its small daily limit is rarely touched.
   let result;
   try {
-    result = await classifyWithProxycheck(ip, apiKey);
+    result = await classifyWithIpquery(ip);
   } catch (primaryErr) {
     try {
-      result = await classifyWithIpquery(ip);
+      result = await classifyWithProxycheck(ip);
     } catch (backupErr) {
       throw new Error(primaryErr.message + '; ' + backupErr.message);
     }
@@ -211,7 +210,7 @@ async function runCheck() {
     const results = [];
     for (const ip of ips) {
       try {
-        const info = await classify(ip, settings.apiKey);
+        const info = await classify(ip);
         results.push({ ...info, verdict: judge(info, settings.homeAsns) });
       } catch (err) {
         results.push({ ip, verdict: 'classifyFailed', error: String(err.message || err) });
@@ -243,7 +242,7 @@ async function runCheck() {
 async function boot() {
   // Fail closed: block until the first check says otherwise.
   await setBlockRules(true);
-  await chrome.storage.local.remove(['notVpn', 'vpn']); // settings from version 1
+  await chrome.storage.local.remove(['notVpn', 'vpn', 'apiKey']); // settings from older versions
   chrome.alarms.create('vpn-check', { periodInMinutes: CHECK_EVERY_MINUTES });
   await check();
 }
@@ -262,7 +261,7 @@ chrome.webNavigation.onBeforeNavigate.addListener(async (details) => {
 });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && (changes.homeAsns || changes.apiKey)) check();
+  if (area === 'local' && changes.homeAsns) check();
 });
 
 chrome.action.onClicked.addListener(async () => {

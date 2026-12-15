@@ -19,21 +19,14 @@ function currentNonVpnAsns() {
 }
 
 async function load() {
-  const { homeAsns = [], apiKey = '' } = await chrome.storage.local.get(['homeAsns', 'apiKey']);
+  const { homeAsns = [] } = await chrome.storage.local.get('homeAsns');
   $('homeAsns').value = homeAsns.join('\n');
-  $('apiKey').value = apiKey;
-  updateKeyWarning();
 }
-
-function updateKeyWarning() {
-  $('key-warning').hidden = Boolean($('apiKey').value.trim());
-}
-$('apiKey').addEventListener('input', updateKeyWarning);
 
 async function save() {
   const homeAsns = [...new Set(toLines($('homeAsns').value).map(normalizeAsn).filter(Boolean))];
   $('homeAsns').value = homeAsns.join('\n');
-  await chrome.storage.local.set({ homeAsns, apiKey: $('apiKey').value.trim() });
+  await chrome.storage.local.set({ homeAsns });
   $('saved').hidden = false;
   setTimeout(() => { $('saved').hidden = true; }, 1500);
 }
